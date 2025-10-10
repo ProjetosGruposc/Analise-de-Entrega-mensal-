@@ -1,58 +1,126 @@
-import { useMemo, useState } from "react";
+"use client";
+
 import DataTable, { TableColumn } from "react-data-table-component";
 import { Manifesto } from "../app/manifesto";
+import { useState } from "react";
 
-interface Props {
-  rows: Manifesto[];
-}
+export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
+  const [filter, setFilter] = useState("");
 
-export default function ManifestTable({ rows }: Props) {
-  const [query, setQuery] = useState("");
+  if (!rows.length) return null;
 
-  // Colunas dinâmicas tomando a primeira linha como referência
-  const columns: TableColumn<Manifesto>[] = useMemo(() => {
-    if (!rows.length) return [];
-    return Object.keys(rows[0]).map((key) => ({
-      name: key,
-      selector: (row) => String((row as unknown as Record<string, unknown>)[key] ?? ""),
-      sortable: true,
-    }));
-  }, [rows]);
+  // 🔧 Lista de colunas que devem ser tratadas como data
+  const dateColumns = ["data", "dataEmissao", "dataEntrega", "dhEmissao"];
 
-  // Filtro de busca (full-text em todas as colunas)
-  const filtered = useMemo(() => {
-    if (!query) return rows;
-    const q = query.toLowerCase();
-    return rows.filter((row) =>
-      Object.values(row as unknown as Record<string, unknown>).some((v) =>
-        String(v ?? "").toLowerCase().includes(q)
-      )
+  // 📅 Função para converter data serial do Excel para Date
+  const excelSerialToDate = (serial: number): Date => {
+    // Excel conta dias desde 01/01/1900 (com bug do ano 1900)
+    const excelEpoch = new Date(1899, 11, 30);
+    return new Date(excelEpoch.getTime() + serial * 86400000);
+  };
+
+  // 📅 Função para formatar data
+  const formatDate = (value: any): string => {
+    if (!value) return "";
+    
+    let date: Date;
+
+    // Se for número (formato serial do Excel)
+    if (typeof value === "number") {
+      date = excelSerialToDate(value);
+    } 
+    // Se for string, tenta parsear
+    else if (typeof value === "string") {
+      // Tenta detectar formato DD/MM/YYYY ou DD-MM-YYYY
+      const brDateMatch = value.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (brDateMatch) {
+        const [, day, month, year] = brDateMatch;
+        date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      } else {
+        date = new Date(value);
+      }
+    } 
+    // Se já for Date
+    else if (value instanceof Date) {
+      date = value;
+    } 
+    else {
+      return String(value);
+    }
+    
+    // Verifica se é uma data válida
+    if (isNaN(date.getTime())) return String(value);
+    
+    // Formata para DD/MM/YYYY (sem hora)
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(date);
+  };
+
+  // 🔧 Cria colunas com formatação especial para datas
+  const columns: TableColumn<Manifesto>[] = Object.keys(rows[0]).map((key) => {
+    const isDateColumn = dateColumns.some(col => 
+      key.toLowerCase().includes(col.toLowerCase())
     );
-  }, [rows, query]);
 
-  if (rows.length === 0) {
-    return <p className="text-gray-400">Nenhum manifesto encontrado.</p>;
-  }
+    return {
+      name: key,
+      selector: (row) => {
+        const value = row[key];
+        // Para ordenação, retorna timestamp se for data
+        if (isDateColumn && value) {
+          if (typeof value === "number") {
+            return excelSerialToDate(value).getTime();
+          }
+          const date = new Date(value);
+          return isNaN(date.getTime()) ? String(value ?? "") : date.getTime();
+        }
+        return String(value ?? "");
+      },
+      // 📅 Formata a exibição se for coluna de data
+      format: isDateColumn
+        ? (row) => formatDate(row[key])
+        : undefined,
+      sortable: true,
+      wrap: true,
+    };
+  });
+
+  // 🔧 Filtra em todas as colunas (considera valores formatados)
+  const filteredData = rows.filter((r) =>
+    Object.entries(r).some(([key, val]) => {
+      const isDateColumn = dateColumns.some(col => 
+        key.toLowerCase().includes(col.toLowerCase())
+      );
+      
+      // Se for data, busca pela data formatada
+      const searchValue = isDateColumn ? formatDate(val) : String(val || "");
+      
+      return searchValue
+        .toLowerCase()
+        .includes(filter.toLowerCase());
+    })
+  );
 
   return (
-    <div className="bg-slate-800 p-4 rounded">
-      <div className="mb-3">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Pesquisar nos manifestos…"
-          className="w-full md:w-80 px-3 py-2 rounded bg-slate-700 text-white placeholder:text-slate-400 outline-none ring-1 ring-slate-600 focus:ring-blue-500"
-        />
-      </div>
-
+    <div className="bg-slate-800 rounded-xl p-4 shadow border border-slate-700 mt-8">
+      <h3 className="text-sm text-gray-400 mb-4">📋 Todos os Manifestos</h3>
+      <input
+        type="text"
+        placeholder="Pesquisar em todas as colunas..."
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        className="mb-4 w-full p-2 rounded bg-slate-700 border border-slate-600 text-sm"
+      />
       <DataTable
         columns={columns}
-        data={filtered}
+        data={filteredData}
         pagination
-        dense
         highlightOnHover
-        striped
-        responsive
+        dense
+        theme="dark"
       />
     </div>
   );
