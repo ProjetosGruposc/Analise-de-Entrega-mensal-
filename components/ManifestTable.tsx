@@ -20,7 +20,7 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
   };
 
   // 📅 Função para formatar data
-  const formatDate = (value: any): string => {
+  const formatDate = (value: string | number | Date | null | undefined): string => {
     if (!value) return "";
     
     let date: Date;
