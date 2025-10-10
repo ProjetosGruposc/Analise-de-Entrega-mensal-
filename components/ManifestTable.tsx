@@ -68,7 +68,7 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
     return {
       name: key,
       selector: (row) => {
-        const value = row[key];
+        const value = (row as Record<string, string | number | Date | null | undefined>)[key];
         // Para ordenação, retorna timestamp se for data
         if (isDateColumn && value) {
           if (typeof value === "number") {
@@ -81,7 +81,7 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
       },
       // 📅 Formata a exibição se for coluna de data
       format: isDateColumn
-        ? (row) => formatDate(row[key])
+        ? (row) => formatDate((row as Record<string, string | number | Date | null | undefined>)[key])
         : undefined,
       sortable: true,
       wrap: true,
@@ -96,7 +96,7 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
       );
       
       // Se for data, busca pela data formatada
-      const searchValue = isDateColumn ? formatDate(val) : String(val || "");
+      const searchValue = isDateColumn ? formatDate(val as string | number | Date | null | undefined) : String(val || "");
       
       return searchValue
         .toLowerCase()
