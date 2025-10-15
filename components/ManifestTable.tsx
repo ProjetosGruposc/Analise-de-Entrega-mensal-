@@ -88,25 +88,38 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
     };
   });
 
-  // 🔧 Filtra em todas as colunas (considera valores formatados)
-  const filteredData = rows.filter((r) =>
-    Object.entries(r).some(([key, val]) => {
-      const isDateColumn = dateColumns.some(col => 
-        key.toLowerCase().includes(col.toLowerCase())
-      );
-      
-      // Se for data, busca pela data formatada
-      const searchValue = isDateColumn ? formatDate(val as string | number | Date | null | undefined) : String(val ?? "");
-      
-      return searchValue
-        .toLowerCase()
-        .includes(filter.toLowerCase());
-    })
-  );
+  // 🔧 Filtra com suporte a múltiplos termos (/ ou ;)
+  const filteredData = rows.filter((r) => {
+    // Divide o filtro por / ou ; e remove espaços
+    const filterTerms = filter.split(/[\/;]/).map(term => term.trim()).filter(term => term);
+    
+    // Se não houver filtro, retorna todos
+    if (filterTerms.length === 0) return true;
+    
+    // Verifica se ALGUM termo corresponde a ALGUMA coluna (OR global)
+    return filterTerms.some(term => 
+      Object.entries(r).some(([key, val]) => {
+        const isDateColumn = dateColumns.some(col => 
+          key.toLowerCase().includes(col.toLowerCase())
+        );
+        
+        // Se for data, busca pela data formatada
+        const searchValue = isDateColumn 
+          ? formatDate(val as string | number | Date | null | undefined) 
+          : String(val ?? "");
+        
+        return searchValue.toLowerCase().includes(term.toLowerCase());
+      })
+    );
+  });
 
   return (
     <div className="bg-slate-800 rounded-xl p-4 shadow border border-slate-700 mt-8">
-      <h3 className="text-sm text-gray-400 mb-4">📋 Todos os Manifestos</h3>
+      <h3 className="text-sm text-gray-400 mb-2">📋 Todos os Manifestos</h3>
+      <p className="text-xs text-gray-500 mb-3">
+        💡 Dica: Use <code className="bg-slate-700 px-1 rounded">/</code> ou <code className="bg-slate-700 px-1 rounded">;</code> para múltiplos filtros. Ex: <code className="bg-slate-700 px-1 rounded">Em rota / Não entregue</code>
+      </p>
+      
       <input
         type="text"
         placeholder="Pesquisar em todas as colunas..."
@@ -114,6 +127,7 @@ export default function ManifestTable({ rows }: { rows: Manifesto[] }) {
         onChange={(e) => setFilter(e.target.value)}
         className="mb-4 w-full p-2 rounded bg-slate-700 border border-slate-600 text-sm"
       />
+      
       <DataTable
         columns={columns}
         data={filteredData}
